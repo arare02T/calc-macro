@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>数式・マクロ電卓</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #eab308;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+
+    .app {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 780px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .display-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .expr-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #formula-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--accent);
+      font-size: 1.05rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      padding: 4px 0;
+    }
+
+    #result-display {
+      font-size: 2rem;
+      font-weight: 700;
+      text-align: right;
+      word-break: break-all;
+      margin-top: 6px;
+      min-height: 2.4rem;
+    }
+
+    .error-text {
+      color: var(--danger);
+      font-size: 0.85rem;
+      margin-top: 4px;
+      min-height: 1.2em;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: #172033;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 11px 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.04s ease, background 0.15s ease;
+    }
+
+    button:hover {
+      background: #24324d;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.op {
+      color: var(--accent);
+    }
+
+    button.eq {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #fff;
+    }
+
+    button.eq:hover {
+      background: #0369a1;
+    }
+
+    button.clear {
+      color: var(--warn);
+    }
+
+    button.macro-btn {
+      background: #132a22;
+      border-color: #1f513f;
+      color: #86efac;
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+
+    button.macro-btn:hover {
+      background: #19382d;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 10px;
+    }
+
+    .macro-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .macro-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .macro-row .macro-btn {
+      flex: 1;
+    }
+
+    .macro-del {
+      padding: 10px;
+      font-size: 0.8rem;
+      color: var(--danger);
+    }
+
+    .macro-editor {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 14px;
+    }
+
+    .macro-editor input,
+    .macro-editor textarea {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 7px 9px;
+      font-size: 0.88rem;
+      margin-bottom: 8px;
+      font-family: inherit;
+    }
+
+    .macro-editor textarea {
+      min-height: 68px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      resize: vertical;
+    }
+
+    .history-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .history-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+    }
+
+    .history-item:hover {
+      border-color: var(--accent);
+    }
+
+    .history-expr {
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-val {
+      font-weight: 700;
+      color: var(--accent-2);
+      flex-shrink: 0;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .small-btn {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    code {
+      background: var(--panel-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>数式・マクロ電卓</h1>
+        <div class="sub">通常電卓 / 仕事向けExcel関数 / 繰り返しマクロ</div>
+      </div>
+      <div class="sub" id="ans-badge">ANS: 0</div>
+    </header>
+
+    <div class="grid">
+      <!-- 左側：電卓本体 -->
+      <section class="card">
+        <div class="display-box">
+          <div class="expr-label">
+            <span>数式・式（<code>=</code> あり／なし両対応）</span>
+            <span id="mode-label">通常・数式</span>
+          </div>
+          <input
+            id="formula-input"
+            type="text"
+            placeholder="例: =ROUNDUP(1250*1.1, 0) や =SUMIF([100,200,50], &quot;>=100&quot;) や =PMT(0.02/12, 36, -1000000)"
+            autocomplete="off"
+          />
+          <div id="result-display">0</div>
+          <div id="error-display" class="error-text"></div>
+        </div>
+
+        <div class="keypad" id="keypad">
+          <button class="clear" data-action="ac">AC</button>
+          <button class="clear" data-action="c">C</button>
+          <button class="op" data-val="(">(</button>
+          <button class="op" data-val=")">)</button>
+
+          <button class="op" data-val="=SUM(">SUM</button>
+          <button class="op" data-val="=AVERAGE(">AVG</button>
+          <button class="op" data-val="=ROUND(, 0)">ROUND</button>
+          <button class="op" data-val="/">÷</button>
+
+          <button data-val="7">7</button>
+          <button data-val="8">8</button>
+          <button data-val="9">9</button>
+          <button class="op" data-val="*">×</button>
+
+          <button data-val="4">4</button>
+          <button data-val="5">5</button>
+          <button data-val="6">6</button>
+          <button class="op" data-val="-">−</button>
+
+          <button data-val="1">1</button>
+          <button data-val="2">2</button>
+          <button data-val="3">3</button>
+          <button class="op" data-val="+">+</button>
+
+          <button data-val="ANS">ANS</button>
+          <button data-val="0">0</button>
+          <button data-val=".">.</button>
+          <button class="eq" data-action="eval">=</button>
+        </div>
+
+        <div class="hint" style="margin-top: 12px; margin-bottom: 0;">
+          <strong>丸め:</strong> <code>ROUND</code> <code>ROUNDUP</code> <code>ROUNDDOWN</code> <code>INT</code> <code>FLOOR</code> <code>CEIL</code><br>
+          <strong>集計:</strong> <code>SUM</code> <code>AVERAGE</code> <code>MEDIAN</code> <code>COUNT</code> <code>MAX</code> <code>MIN</code> <code>LARGE</code> <code>SMALL</code> <code>SUMIF</code> <code>AVERAGEIF</code> <code>COUNTIF</code><br>
+          <strong>条件・計算・金融・文字:</strong> <code>IF</code> <code>IFS</code> <code>AND</code> <code>OR</code> <code>NOT</code> <code>MOD</code> <code>POWER</code> <code>SQRT</code> <code>ABS</code> <code>PMT</code> <code>FV</code> <code>CONCAT</code> <code>TEXTJOIN</code> <code>LEN</code> <code>LEFT</code> <code>RIGHT</code> <code>MID</code> <code>TEXT</code> <code>ANS</code>
+        </div>
+      </section>
+
+      <!-- 右側：マクロ実行＆計算履歴 -->
+      <section class="card">
+        <h2>マクロ（自動計算ステップ）</h2>
+        <div class="hint">
+          1行ずつ順番に計算し、最後の行の結果を表示します。<code>ANS</code> で直前の行の結果を引き継げます。
+        </div>
+
+        <div class="macro-list" id="macro-list"></div>
+
+        <div class="macro-editor">
+          <div class="hint" style="margin-bottom: 6px;">新しいマクロを追加</div>
+          <input id="macro-name" type="text" placeholder="マクロ名（例：税込10%切り上げ＋送料550円）" />
+          <textarea id="macro-steps" placeholder="1行1計算で入力&#10;例: ROUNDUP(ANS * 1.1, 0)&#10;例: ANS + 550"></textarea>
+          <button id="add-macro-btn" class="small-btn op" style="width: 100%;">マクロを追加</button>
+        </div>
+
+        <div class="toolbar">
+          <h2 style="margin: 0;">計算履歴</h2>
+          <button id="clear-history-btn" class="small-btn clear">履歴クリア</button>
+        </div>
+        <div class="history-list" id="history-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      macros: 'calc_macros_v1',
+      history: 'calc_history_v1',
+      ans: 'calc_ans_v1'
+    };
+
+    const DEFAULT_MACROS = [
+      {
+        name: '税込10%計算（切り捨て）',
+        steps: ['ROUNDDOWN(ANS * 1.1, 0)']
+      },
+      {
+        name: '税込10%＋手数料330円',
+        steps: ['ROUND(ANS * 1.1, 0)', 'ANS + 330']
+      },
+      {
+        name: '12ヶ月分割（小数第2位まで）',
+        steps: ['ROUND(ANS / 12, 2)']
+      }
+    ];
+
+    let ansValue = Number(localStorage.getItem(STORAGE_KEYS.ans) || 0) || 0;
+    let macros = loadJson(STORAGE_KEYS.macros, DEFAULT_MACROS);
+    let history = loadJson(STORAGE_KEYS.history, []);
+
+    const formulaInput = document.getElementById('formula-input');
+    const resultDisplay = document.getElementById('result-display');
+    const errorDisplay = document.getElementById('error-display');
+    const ansBadge = document.getElementById('ans-badge');
+    const macroListEl = document.getElementById('macro-list');
+    const historyListEl = document.getElementById('history-list');
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEYS.macros, JSON.stringify(macros));
+      localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(history.slice(0, 50)));
+      localStorage.setItem(STORAGE_KEYS.ans, String(ansValue));
+    }
+
+    function updateAnsBadge() {
+      ansBadge.textContent = `ANS: ${formatNum(ansValue)}`;
+    }
+
+    function formatNum(val) {
+      if (typeof val === 'string') return val;
+      if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
+      if (typeof val !== 'number' || !Number.isFinite(val)) return 'NaN';
+      return String(Math.round(val * 1e10) / 1e10);
+    }
+
+    function toNums(args) {
+      return args
+        .flat(Infinity)
+        .filter((v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean')
+        .map(Number)
+        .filter((n) => Number.isFinite(n));
+    }
+
+    function matchCriteria(val, criteria) {
+      if (typeof criteria === 'function') return Boolean(criteria(val));
+      const str = String(criteria).trim();
+      const m = str.match(/^(<=|>=|<>|!=|=|<|>)\s*(.+)$/);
+      if (m) {
+        const op = m[1];
+        const rawTarget = m[2].trim();
+        const numVal = Number(val);
+        const numTarget = Number(rawTarget);
+        const bothNum = Number.isFinite(numVal) && Number.isFinite(numTarget) && rawTarget !== '';
+        const a = bothNum ? numVal : String(val);
+        const b = bothNum ? numTarget : rawTarget;
+
+        if (op === '=') return a == b;
+        if (op === '<>' || op === '!=') return a != b;
+        if (op === '<') return a < b;
+        if (op === '<=') return a <= b;
+        if (op === '>') return a > b;
+        if (op === '>=') return a >= b;
+      }
+      const numVal = Number(val);
+      const numTarget = Number(str);
+      if (Number.isFinite(numVal) && Number.isFinite(numTarget) && str !== '') {
+        return numVal === numTarget;
+      }
+      return String(val) === str;
+    }
+
+    function roundSigned(val, digits, mode) {
+      const n = Number(val);
+      const d = Number(digits) || 0;
+      const factor = Math.pow(10, d);
+      const scaled = n * factor;
+      let out;
+      if (mode === 'round') {
+        out = Math.round(scaled);
+      } else if (mode === 'up') {
+        out = scaled >= 0 ? Math.ceil(scaled) : Math.floor(scaled);
+      } else {
+        out = scaled >= 0 ? Math.floor(scaled) : Math.ceil(scaled);
+      }
+      return out / factor;
+    }
+
+    // Excel風関数を安全なJS式へ変換して評価
+    function evaluateExpression(rawExpr, currentAns = ansValue) {
+      let expr = String(rawExpr || '').trim();
+      if (!expr) return 0;
+
+      if (expr.startsWith('=')) {
+        expr = expr.slice(1).trim();
+      }
+      if (!expr) return 0;
+
+      // 全角記号を半角へ寄せる
+      expr = expr
+        .replace(/[＋]/g, '+')
+        .replace(/[－−]/g, '-')
+        .replace(/[×＊]/g, '*')
+        .replace(/[÷／]/g, '/')
+        .replace(/[（]/g, '(')
+        .replace(/[）]/g, ')')
+        .replace(/[，、]/g, ',');
+
+      // Excel比較演算子 <> と単一 = を比較へ変換（文字列リテラル外）
+      expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<>(?!=))|((?<![<>!])=(?!=))/g, (match, strLit, neq, eq) => {
+        if (strLit) return strLit;
+        if (neq) return '!==';
+        if (eq) return '===';
+        return match;
+      });
+
+      // ANS 置換（文字列リテラル外）
+      expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\bANS\b/gi, (match, strLit) => {
+        if (strLit) return strLit;
+        return `(${Number(currentAns)})`;
+      });
+
+      // 関数名の正規化（文字列リテラル外）
+      const fnMap = {
+        SUM: '__SUM',
+        AVERAGE: '__AVG',
+        AVG: '__AVG',
+        MEDIAN: '__MEDIAN',
+        COUNT: '__COUNT',
+        MAX: '__MAX',
+        MIN: '__MIN',
+        LARGE: '__LARGE',
+        SMALL: '__SMALL',
+        SUMIF: '__SUMIF',
+        AVERAGEIF: '__AVERAGEIF',
+        COUNTIF: '__COUNTIF',
+        ROUND: '__ROUND',
+        ROUNDUP: '__ROUNDUP',
+        ROUNDDOWN: '__ROUNDDOWN',
+        INT: '__INT',
+        FLOOR: '__FLOOR',
+        CEIL: '__CEIL',
+        MOD: '__MOD',
+        POWER: '__POWER',
+        SQRT: '__SQRT',
+        ABS: '__ABS',
+        IF: '__IF',
+        IFS: '__IFS',
+        AND: '__AND',
+        OR: '__OR',
+        NOT: '__NOT',
+        PMT: '__PMT',
+        FV: '__FV',
+        CONCAT: '__CONCAT',
+        TEXTJOIN: '__TEXTJOIN',
+        LEN: '__LEN',
+        LEFT: '__LEFT',
+        RIGHT: '__RIGHT',
+        MID: '__MID',
+        TEXT: '__TEXT'
+      };
+
+      expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g, (match, strLit, fnName) => {
+        if (strLit) return strLit;
+        const upper = fnName.toUpperCase();
+        if (fnMap[upper]) return `${fnMap[upper]}(`;
+        throw new Error(`未対応の関数: ${fnName}`);
+      });
+
+      // 許可された文字・識別子のみかチェック
+      const stripped = expr
+        .replace(/"(?:[^"\\]|\\.)*"/g, '')
+        .replace(/'(?:[^'\\]|\\.)*'/g, '')
+        .replace(/\b(__SUM|__AVG|__MEDIAN|__COUNT|__MAX|__MIN|__LARGE|__SMALL|__SUMIF|__AVERAGEIF|__COUNTIF|__ROUND|__ROUNDUP|__ROUNDDOWN|__INT|__FLOOR|__CEIL|__MOD|__POWER|__SQRT|__ABS|__IF|__IFS|__AND|__OR|__NOT|__PMT|__FV|__CONCAT|__TEXTJOIN|__LEN|__LEFT|__RIGHT|__MID|__TEXT|true|false|null)\b/g, '');
+
+      if (/[^0-9+\-*/%().,<>=!&|\[\]\s]/.test(stripped)) {
+        throw new Error('使えない文字が含まれています');
+      }
+
+      const helpers = {
+        __SUM: (...args) => toNums(args).reduce((a, b) => a + b, 0),
+        __AVG: (...args) => {
+          const nums = toNums(args);
+          return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+        },
+        __MEDIAN: (...args) => {
+          const nums = toNums(args).sort((a, b) => a - b);
+          if (!nums.length) return 0;
+          const mid = Math.floor(nums.length / 2);
+          return nums.length % 2 !== 0 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
+        },
+        __COUNT: (...args) => toNums(args).length,
+        __MAX: (...args) => {
+          const nums = toNums(args);
+          return nums.length ? Math.max(...nums) : 0;
+        },
+        __MIN: (...args) => {
+          const nums = toNums(args);
+          return nums.length ? Math.min(...nums) : 0;
+        },
+        __LARGE: (arr, k) => {
+          const nums = toNums([arr]).sort((a, b) => b - a);
+          const idx = Math.floor(Number(k)) - 1;
+          if (idx < 0 || idx >= nums.length) throw new Error('LARGEの指定位置が範囲外です');
+          return nums[idx];
+        },
+        __SMALL: (arr, k) => {
+          const nums = toNums([arr]).sort((a, b) => a - b);
+          const idx = Math.floor(Number(k)) - 1;
+          if (idx < 0 || idx >= nums.length) throw new Error('SMALLの指定位置が範囲外です');
+          return nums[idx];
+        },
+        __SUMIF: (range, criteria, sumRange) => {
+          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
+          const sr = sumRange !== undefined ? (Array.isArray(sumRange) ? sumRange.flat(Infinity) : [sumRange]) : r;
+          let total = 0;
+          for (let i = 0; i < r.length; i++) {
+            if (matchCriteria(r[i], criteria)) {
+              const n = Number(sr[i]);
+              if (Number.isFinite(n)) total += n;
+            }
+          }
+          return total;
+        },
+        __AVERAGEIF: (range, criteria, avgRange) => {
+          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
+          const ar = avgRange !== undefined ? (Array.isArray(avgRange) ? avgRange.flat(Infinity) : [avgRange]) : r;
+          const matched = [];
+          for (let i = 0; i < r.length; i++) {
+            if (matchCriteria(r[i], criteria)) {
+              const n = Number(ar[i]);
+              if (Number.isFinite(n)) matched.push(n);
+            }
+          }
+          return matched.length ? matched.reduce((a, b) => a + b, 0) / matched.length : 0;
+        },
+        __COUNTIF: (range, criteria) => {
+          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
+          return r.filter((v) => matchCriteria(v, criteria)).length;
+        },
+        __ROUND: (val, digits = 0) => roundSigned(val, digits, 'round'),
+        __ROUNDUP: (val, digits = 0) => roundSigned(val, digits, 'up'),
+        __ROUNDDOWN: (val, digits = 0) => roundSigned(val, digits, 'down'),
+        __INT: (val) => Math.floor(Number(val)),
+        __FLOOR: (val, sig) => {
+          const n = Number(val);
+          if (sig === undefined) return Math.floor(n);
+          const s = Number(sig) || 1;
+          return Math.floor(n / s) * s;
+        },
+        __CEIL: (val, sig) => {
+          const n = Number(val);
+          if (sig === undefined) return Math.ceil(n);
+          const s = Number(sig) || 1;
+          return Math.ceil(n / s) * s;
+        },
+        __MOD: (num, div) => {
+          const d = Number(div);
+          if (d === 0) throw new Error('0で割ることはできません');
+          const n = Number(num);
+          return n - d * Math.floor(n / d);
+        },
+        __POWER: (base, exp) => Math.pow(Number(base), Number(exp)),
+        __SQRT: (val) => {
+          const n = Number(val);
+          if (n < 0) throw new Error('負の数の平方根は計算できません');
+          return Math.sqrt(n);
+        },
+        __ABS: (val) => Math.abs(Number(val)),
+        __IF: (cond, tVal, fVal = '') => (cond ? tVal : fVal),
+        __IFS: (...pairs) => {
+          for (let i = 0; i < pairs.length; i += 2) {
+            if (pairs[i]) return pairs[i + 1];
+          }
+          throw new Error('IFSの条件がどれも満たされませんでした');
+        },
+        __AND: (...args) => args.flat(Infinity).every(Boolean),
+        __OR: (...args) => args.flat(Infinity).some(Boolean),
+        __NOT: (val) => !val,
+        __PMT: (rate, nper, pv, fv = 0, type = 0) => {
+          const r = Number(rate);
+          const n = Number(nper);
+          const p = Number(pv);
+          const f = Number(fv);
+          const t = Number(type);
+          if (r === 0) return -(p + f) / n;
+          const pvif = Math.pow(1 + r, n);
+          let pmt = (r / (pvif - 1)) * -(p * pvif + f);
+          if (t) pmt /= 1 + r;
+          return pmt;
+        },
+        __FV: (rate, nper, pmt, pv = 0, type = 0) => {
+          const r = Number(rate);
+          const n = Number(nper);
+          const m = Number(pmt);
+          const p = Number(pv);
+          const t = Number(type);
+          if (r === 0) return -(p + m * n);
+          const pvif = Math.pow(1 + r, n);
+          return -(p * pvif + m * (1 + r * t) * ((pvif - 1) / r));
+        },
+        __CONCAT: (...args) => args.flat(Infinity).map((v) => String(v ?? '')).join(''),
+        __TEXTJOIN: (sep, ignoreEmpty, ...args) => {
+          const items = args.flat(Infinity).map((v) => String(v ?? ''));
+          const filtered = ignoreEmpty ? items.filter((s) => s.length > 0) : items;
+          return filtered.join(String(sep ?? ''));
+        },
+        __LEN: (s) => String(s ?? '').length,
+        __LEFT: (s, n = 1) => String(s ?? '').slice(0, Math.max(0, Number(n) || 0)),
+        __RIGHT: (s, n = 1) => {
+          const len = Math.max(0, Number(n) || 0);
+          const str = String(s ?? '');
+          return len === 0 ? '' : str.slice(-len);
+        },
+        __MID: (s, start, len) => {
+          const str = String(s ?? '');
+          const idx = Math.max(0, (Number(start) || 1) - 1);
+          const count = Math.max(0, Number(len) || 0);
+          return str.slice(idx, idx + count);
+        },
+        __TEXT: (val, fmt) => {
+          const n = Number(val);
+          const f = String(fmt ?? '');
+          if (!Number.isFinite(n)) return String(val ?? '');
+          if (f.includes('#,##0')) {
+            const decMatch = f.match(/\.([0#]+)/);
+            const dec = decMatch ? decMatch[1].length : 0;
+            return n.toLocaleString('ja-JP', {
+              minimumFractionDigits: dec,
+              maximumFractionDigits: dec
+            });
+          }
+          if (f.endsWith('%')) {
+            const decMatch = f.match(/\.([0#]+)/);
+            const dec = decMatch ? decMatch[1].length : 0;
+            return `${(n * 100).toFixed(dec)}%`;
+          }
+          return String(n);
+        }
+      };
+
+      const argNames = Object.keys(helpers);
+      const argValues = Object.values(helpers);
+      const fn = new Function(...argNames, `"use strict"; return (${expr});`);
+      const res = fn(...argValues);
+
+      if (typeof res === 'number' && !Number.isFinite(res)) {
+        throw new Error('計算結果が無限大または不正です');
+      }
+      return res;
+    }
+
+    function pushHistory(label, value) {
+      history.unshift({
+        expr: label,
+        val: formatNum(value),
+        time: new Date().toLocaleTimeString('ja-JP', { hour12: false })
+      });
+      history = history.slice(0, 50);
+      saveState();
+      renderHistory();
+    }
+
+    function runFormula() {
+      errorDisplay.textContent = '';
+      try {
+        const res = evaluateExpression(formulaInput.value, ansValue);
+        resultDisplay.textContent = formatNum(res);
+        if (typeof res === 'number' && Number.isFinite(res)) {
+          ansValue = res;
+          updateAnsBadge();
+        }
+        if (formulaInput.value.trim()) {
+          pushHistory(formulaInput.value.trim(), res);
+        }
+        saveState();
+      } catch (err) {
+        errorDisplay.textContent = err.message || '計算エラー';
+      }
+    }
+
+    function runMacro(index) {
+      const macro = macros[index];
+      if (!macro) return;
+      errorDisplay.textContent = '';
+      try {
+        let workingAns = ansValue;
+        let lastVal = workingAns;
+
+        for (const rawStep of macro.steps) {
+          const step = rawStep.trim();
+          if (!step) continue;
+          lastVal = evaluateExpression(step, workingAns);
+          if (typeof lastVal === 'number' && Number.isFinite(lastVal)) {
+            workingAns = lastVal;
+          }
+        }
+
+        ansValue = workingAns;
+        updateAnsBadge();
+        resultDisplay.textContent = formatNum(lastVal);
+        formulaInput.value = `[マクロ: ${macro.name}]`;
+        pushHistory(`[マクロ] ${macro.name}`, lastVal);
+        saveState();
+      } catch (err) {
+        errorDisplay.textContent = `マクロエラー: ${err.message || '計算できませんでした'}`;
+      }
+    }
+
+    function renderMacros() {
+      macroListEl.innerHTML = '';
+      macros.forEach((m, idx) => {
+        const row = document.createElement('div');
+        row.className = 'macro-row';
+
+        const btn = document.createElement('button');
+        btn.className = 'macro-btn';
+        btn.innerHTML = `<strong>▶ ${escapeHtml(m.name)}</strong><br><span style="font-size:0.75rem;color:#94a3b8;">${escapeHtml(m.steps.join(' → '))}</span>`;
+        btn.addEventListener('click', () => runMacro(idx));
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'macro-del';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', () => {
+          macros.splice(idx, 1);
+          saveState();
+          renderMacros();
+        });
+
+        row.appendChild(btn);
+        row.appendChild(delBtn);
+        macroListEl.appendChild(row);
+      });
+    }
+
+    function renderHistory() {
+      historyListEl.innerHTML = '';
+      if (!history.length) {
+        historyListEl.innerHTML = '<div class="hint">まだ履歴はありません</div>';
+        return;
+      }
+      history.forEach((item) => {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.innerHTML = `<span class="history-expr">${escapeHtml(item.expr)}</span><span class="history-val">${escapeHtml(item.val)}</span>`;
+        div.addEventListener('click', () => {
+          if (!item.expr.startsWith('[マクロ]')) {
+            formulaInput.value = item.expr;
+          }
+          resultDisplay.textContent = item.val;
+        });
+        historyListEl.appendChild(div);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // キーパッド操作
+    document.getElementById('keypad').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const val = btn.dataset.val;
+
+      if (action === 'ac') {
+        formulaInput.value = '';
+        resultDisplay.textContent = '0';
+        errorDisplay.textContent = '';
+        return;
+      }
+      if (action === 'c') {
+        formulaInput.value = formulaInput.value.slice(0, -1);
+        return;
+      }
+      if (action === 'eval') {
+        runFormula();
+        return;
+      }
+      if (val) {
+        formulaInput.value += val;
+        formulaInput.focus();
+      }
+    });
+
+    // Enterキーで計算
+    formulaInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runFormula();
+      }
+    });
+
+    // マクロ追加
+    document.getElementById('add-macro-btn').addEventListener('click', () => {
+      const name = document.getElementById('macro-name').value.trim();
+      const steps = document.getElementById('macro-steps').value
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (!name || !steps.length) {
+        errorDisplay.textContent = 'マクロ名と1行以上の計算式を入力してください';
+        return;
+      }
+      macros.push({ name, steps });
+      document.getElementById('macro-name').value = '';
+      document.getElementById('macro-steps').value = '';
+      errorDisplay.textContent = '';
+      saveState();
+      renderMacros();
+    });
+
+    document.getElementById('clear-history-btn').addEventListener('click', () => {
+      history = [];
+      saveState();
+      renderHistory();
+    });
+
+    updateAnsBadge();
+    renderMacros();
+    renderHistory();
+  </script>
+</body>
+</html>
