@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>数式・マクロ電卓</title>
+  <title>数式・マクロ電卓（Excel関数拡張版）</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -85,6 +85,7 @@
       margin-bottom: 4px;
       display: flex;
       justify-content: space-between;
+      gap: 8px;
     }
 
     #formula-input {
@@ -291,13 +292,14 @@
       color: var(--accent);
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/hyperformula@2.7.0/dist/hyperformula.full.min.js"></script>
 </head>
 <body>
   <div class="app">
     <header>
       <div>
         <h1>数式・マクロ電卓</h1>
-        <div class="sub">通常電卓 / 仕事向けExcel関数 / 繰り返しマクロ</div>
+        <div class="sub">通常電卓 / HyperFormula（約400種のExcel関数）/ 繰り返しマクロ</div>
       </div>
       <div class="sub" id="ans-badge">ANS: 0</div>
     </header>
@@ -308,12 +310,12 @@
         <div class="display-box">
           <div class="expr-label">
             <span>数式・式（<code>=</code> あり／なし両対応）</span>
-            <span id="mode-label">通常・数式</span>
+            <span id="engine-status">エンジン確認中...</span>
           </div>
           <input
             id="formula-input"
             type="text"
-            placeholder="例: =ROUNDUP(1250*1.1, 0) や =SUMIF([100,200,50], &quot;>=100&quot;) や =PMT(0.02/12, 36, -1000000)"
+            placeholder="例: =ROUNDUP(1250*1.1, 0) や =IFS(ANS>=10000, ANS*0.9, ANS>=5000, ANS*0.95, TRUE, ANS)"
             autocomplete="off"
           />
           <div id="result-display">0</div>
@@ -353,9 +355,7 @@
         </div>
 
         <div class="hint" style="margin-top: 12px; margin-bottom: 0;">
-          <strong>丸め:</strong> <code>ROUND</code> <code>ROUNDUP</code> <code>ROUNDDOWN</code> <code>INT</code> <code>FLOOR</code> <code>CEIL</code><br>
-          <strong>集計:</strong> <code>SUM</code> <code>AVERAGE</code> <code>MEDIAN</code> <code>COUNT</code> <code>MAX</code> <code>MIN</code> <code>LARGE</code> <code>SMALL</code> <code>SUMIF</code> <code>AVERAGEIF</code> <code>COUNTIF</code><br>
-          <strong>条件・計算・金融・文字:</strong> <code>IF</code> <code>IFS</code> <code>AND</code> <code>OR</code> <code>NOT</code> <code>MOD</code> <code>POWER</code> <code>SQRT</code> <code>ABS</code> <code>PMT</code> <code>FV</code> <code>CONCAT</code> <code>TEXTJOIN</code> <code>LEN</code> <code>LEFT</code> <code>RIGHT</code> <code>MID</code> <code>TEXT</code> <code>ANS</code>
+          <strong>対応関数の例:</strong> <code>SUM</code> <code>AVERAGE</code> <code>MEDIAN</code> <code>COUNT</code> <code>COUNTA</code> <code>MAX</code> <code>MIN</code> <code>LARGE</code> <code>SMALL</code> <code>SUMIF</code> <code>SUMIFS</code> <code>COUNTIF</code> <code>COUNTIFS</code> <code>AVERAGEIF</code> <code>IF</code> <code>IFS</code> <code>SWITCH</code> <code>AND</code> <code>OR</code> <code>NOT</code> <code>ROUND</code> <code>ROUNDUP</code> <code>ROUNDDOWN</code> <code>INT</code> <code>FLOOR</code> <code>CEILING</code> <code>MOD</code> <code>POWER</code> <code>SQRT</code> <code>ABS</code> <code>PMT</code> <code>FV</code> <code>NPV</code> <code>CONCAT</code> <code>TEXTJOIN</code> <code>LEN</code> <code>LEFT</code> <code>RIGHT</code> <code>MID</code> <code>TEXT</code> <code>TODAY</code> <code>DATE</code> など（約400関数）
         </div>
       </section>
 
@@ -414,8 +414,18 @@
     const resultDisplay = document.getElementById('result-display');
     const errorDisplay = document.getElementById('error-display');
     const ansBadge = document.getElementById('ans-badge');
+    const engineStatus = document.getElementById('engine-status');
     const macroListEl = document.getElementById('macro-list');
     const historyListEl = document.getElementById('history-list');
+
+    const HF = window.HyperFormula || null;
+    if (HF) {
+      engineStatus.textContent = 'HyperFormula 有効';
+      engineStatus.style.color = '#86efac';
+    } else {
+      engineStatus.textContent = '基本エンジン（オフライン/読込待）';
+      engineStatus.style.color = '#eab308';
+    }
 
     function loadJson(key, fallback) {
       try {
@@ -439,75 +449,24 @@
     }
 
     function formatNum(val) {
+      if (val && typeof val === 'object' && 'value' in val) {
+        return formatNum(val.value);
+      }
       if (typeof val === 'string') return val;
       if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
       if (typeof val !== 'number' || !Number.isFinite(val)) return 'NaN';
       return String(Math.round(val * 1e10) / 1e10);
     }
 
-    function toNums(args) {
-      return args
-        .flat(Infinity)
-        .filter((v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean')
-        .map(Number)
-        .filter((n) => Number.isFinite(n));
-    }
-
-    function matchCriteria(val, criteria) {
-      if (typeof criteria === 'function') return Boolean(criteria(val));
-      const str = String(criteria).trim();
-      const m = str.match(/^(<=|>=|<>|!=|=|<|>)\s*(.+)$/);
-      if (m) {
-        const op = m[1];
-        const rawTarget = m[2].trim();
-        const numVal = Number(val);
-        const numTarget = Number(rawTarget);
-        const bothNum = Number.isFinite(numVal) && Number.isFinite(numTarget) && rawTarget !== '';
-        const a = bothNum ? numVal : String(val);
-        const b = bothNum ? numTarget : rawTarget;
-
-        if (op === '=') return a == b;
-        if (op === '<>' || op === '!=') return a != b;
-        if (op === '<') return a < b;
-        if (op === '<=') return a <= b;
-        if (op === '>') return a > b;
-        if (op === '>=') return a >= b;
-      }
-      const numVal = Number(val);
-      const numTarget = Number(str);
-      if (Number.isFinite(numVal) && Number.isFinite(numTarget) && str !== '') {
-        return numVal === numTarget;
-      }
-      return String(val) === str;
-    }
-
-    function roundSigned(val, digits, mode) {
-      const n = Number(val);
-      const d = Number(digits) || 0;
-      const factor = Math.pow(10, d);
-      const scaled = n * factor;
-      let out;
-      if (mode === 'round') {
-        out = Math.round(scaled);
-      } else if (mode === 'up') {
-        out = scaled >= 0 ? Math.ceil(scaled) : Math.floor(scaled);
-      } else {
-        out = scaled >= 0 ? Math.floor(scaled) : Math.ceil(scaled);
-      }
-      return out / factor;
-    }
-
-    // Excel風関数を安全なJS式へ変換して評価
-    function evaluateExpression(rawExpr, currentAns = ansValue) {
+    function normalizeExpr(rawExpr, currentAns) {
       let expr = String(rawExpr || '').trim();
-      if (!expr) return 0;
+      if (!expr) return '';
 
       if (expr.startsWith('=')) {
         expr = expr.slice(1).trim();
       }
-      if (!expr) return 0;
+      if (!expr) return '';
 
-      // 全角記号を半角へ寄せる
       expr = expr
         .replace(/[＋]/g, '+')
         .replace(/[－−]/g, '-')
@@ -517,248 +476,88 @@
         .replace(/[）]/g, ')')
         .replace(/[，、]/g, ',');
 
-      // Excel比較演算子 <> と単一 = を比較へ変換（文字列リテラル外）
-      expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<>(?!=))|((?<![<>!])=(?!=))/g, (match, strLit, neq, eq) => {
-        if (strLit) return strLit;
-        if (neq) return '!==';
-        if (eq) return '===';
-        return match;
-      });
-
-      // ANS 置換（文字列リテラル外）
       expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\bANS\b/gi, (match, strLit) => {
         if (strLit) return strLit;
         return `(${Number(currentAns)})`;
       });
 
-      // 関数名の正規化（文字列リテラル外）
-      const fnMap = {
-        SUM: '__SUM',
-        AVERAGE: '__AVG',
-        AVG: '__AVG',
-        MEDIAN: '__MEDIAN',
-        COUNT: '__COUNT',
-        MAX: '__MAX',
-        MIN: '__MIN',
-        LARGE: '__LARGE',
-        SMALL: '__SMALL',
-        SUMIF: '__SUMIF',
-        AVERAGEIF: '__AVERAGEIF',
-        COUNTIF: '__COUNTIF',
-        ROUND: '__ROUND',
-        ROUNDUP: '__ROUNDUP',
-        ROUNDDOWN: '__ROUNDDOWN',
-        INT: '__INT',
-        FLOOR: '__FLOOR',
-        CEIL: '__CEIL',
-        MOD: '__MOD',
-        POWER: '__POWER',
-        SQRT: '__SQRT',
-        ABS: '__ABS',
-        IF: '__IF',
-        IFS: '__IFS',
-        AND: '__AND',
-        OR: '__OR',
-        NOT: '__NOT',
-        PMT: '__PMT',
-        FV: '__FV',
-        CONCAT: '__CONCAT',
-        TEXTJOIN: '__TEXTJOIN',
-        LEN: '__LEN',
-        LEFT: '__LEFT',
-        RIGHT: '__RIGHT',
-        MID: '__MID',
-        TEXT: '__TEXT'
-      };
+      return expr;
+    }
 
-      expr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g, (match, strLit, fnName) => {
-        if (strLit) return strLit;
-        const upper = fnName.toUpperCase();
-        if (fnMap[upper]) return `${fnMap[upper]}(`;
-        throw new Error(`未対応の関数: ${fnName}`);
+    function evaluateWithHyperFormula(expr) {
+      const hfInstance = HF.HyperFormula.buildEmpty({
+        licenseKey: 'gpl-v3'
       });
+      const sheetId = hfInstance.addSheet('Calc');
+      hfInstance.setCellContents({ sheet: sheetId, col: 0, row: 0 }, [[`=${expr}`]]);
+      const cellVal = hfInstance.getCellValue({ sheet: sheetId, col: 0, row: 0 });
 
-      // 許可された文字・識別子のみかチェック
-      const stripped = expr
-        .replace(/"(?:[^"\\]|\\.)*"/g, '')
-        .replace(/'(?:[^'\\]|\\.)*'/g, '')
-        .replace(/\b(__SUM|__AVG|__MEDIAN|__COUNT|__MAX|__MIN|__LARGE|__SMALL|__SUMIF|__AVERAGEIF|__COUNTIF|__ROUND|__ROUNDUP|__ROUNDDOWN|__INT|__FLOOR|__CEIL|__MOD|__POWER|__SQRT|__ABS|__IF|__IFS|__AND|__OR|__NOT|__PMT|__FV|__CONCAT|__TEXTJOIN|__LEN|__LEFT|__RIGHT|__MID|__TEXT|true|false|null)\b/g, '');
+      try {
+        hfInstance.destroy();
+      } catch {}
 
-      if (/[^0-9+\-*/%().,<>=!&|\[\]\s]/.test(stripped)) {
+      if (cellVal && typeof cellVal === 'object' && 'error' in cellVal) {
+        throw new Error(cellVal.message || cellVal.error || '数式エラー');
+      }
+      return cellVal;
+    }
+
+    // フォールバック用簡易評価器
+    function evaluateFallback(expr) {
+      let jsExpr = expr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<>(?!=))|((?<![<>!])=(?!=))/g, (match, strLit, neq, eq) => {
+        if (strLit) return strLit;
+        if (neq) return '!==';
+        if (eq) return '===';
+        return match;
+      });
+      const fnMap = {
+        SUM: (...a) => a.flat(Infinity).map(Number).filter(Number.isFinite).reduce((x, y) => x + y, 0),
+        AVERAGE: (...a) => {
+          const n = a.flat(Infinity).map(Number).filter(Number.isFinite);
+          return n.length ? n.reduce((x, y) => x + y, 0) / n.length : 0;
+        },
+        ROUND: (v, d = 0) => {
+          const f = Math.pow(10, Number(d) || 0);
+          return Math.round(Number(v) * f) / f;
+        },
+        ROUNDUP: (v, d = 0) => {
+          const f = Math.pow(10, Number(d) || 0);
+          const s = Number(v) * f;
+          return (s >= 0 ? Math.ceil(s) : Math.floor(s)) / f;
+        },
+        ROUNDDOWN: (v, d = 0) => {
+          const f = Math.pow(10, Number(d) || 0);
+          const s = Number(v) * f;
+          return (s >= 0 ? Math.floor(s) : Math.ceil(s)) / f;
+        },
+        IF: (c, t, f = '') => (c ? t : f),
+        ABS: (v) => Math.abs(Number(v)),
+        SQRT: (v) => Math.sqrt(Number(v))
+      };
+      jsExpr = jsExpr.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g, (m, strLit, name) => {
+        if (strLit) return strLit;
+        const up = name.toUpperCase();
+        if (fnMap[up]) return `__HF_${up}(`;
+        throw new Error(`関数 ${name} の実行にはHyperFormulaが必要です`);
+      });
+      const stripped = jsExpr.replace(/"(?:[^"\\]|\\.)*"/g, '').replace(/'(?:[^'\\]|\\.)*'/g, '').replace(/\b__HF_[A-Z]+\b/g, '');
+      if (/[^0-9+\-*/%().,<>=!&|\s]/.test(stripped)) {
         throw new Error('使えない文字が含まれています');
       }
+      const args = {};
+      for (const k of Object.keys(fnMap)) args[`__HF_${k}`] = fnMap[k];
+      const fn = new Function(...Object.keys(args), `"use strict"; return (${jsExpr});`);
+      return fn(...Object.values(args));
+    }
 
-      const helpers = {
-        __SUM: (...args) => toNums(args).reduce((a, b) => a + b, 0),
-        __AVG: (...args) => {
-          const nums = toNums(args);
-          return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
-        },
-        __MEDIAN: (...args) => {
-          const nums = toNums(args).sort((a, b) => a - b);
-          if (!nums.length) return 0;
-          const mid = Math.floor(nums.length / 2);
-          return nums.length % 2 !== 0 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
-        },
-        __COUNT: (...args) => toNums(args).length,
-        __MAX: (...args) => {
-          const nums = toNums(args);
-          return nums.length ? Math.max(...nums) : 0;
-        },
-        __MIN: (...args) => {
-          const nums = toNums(args);
-          return nums.length ? Math.min(...nums) : 0;
-        },
-        __LARGE: (arr, k) => {
-          const nums = toNums([arr]).sort((a, b) => b - a);
-          const idx = Math.floor(Number(k)) - 1;
-          if (idx < 0 || idx >= nums.length) throw new Error('LARGEの指定位置が範囲外です');
-          return nums[idx];
-        },
-        __SMALL: (arr, k) => {
-          const nums = toNums([arr]).sort((a, b) => a - b);
-          const idx = Math.floor(Number(k)) - 1;
-          if (idx < 0 || idx >= nums.length) throw new Error('SMALLの指定位置が範囲外です');
-          return nums[idx];
-        },
-        __SUMIF: (range, criteria, sumRange) => {
-          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
-          const sr = sumRange !== undefined ? (Array.isArray(sumRange) ? sumRange.flat(Infinity) : [sumRange]) : r;
-          let total = 0;
-          for (let i = 0; i < r.length; i++) {
-            if (matchCriteria(r[i], criteria)) {
-              const n = Number(sr[i]);
-              if (Number.isFinite(n)) total += n;
-            }
-          }
-          return total;
-        },
-        __AVERAGEIF: (range, criteria, avgRange) => {
-          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
-          const ar = avgRange !== undefined ? (Array.isArray(avgRange) ? avgRange.flat(Infinity) : [avgRange]) : r;
-          const matched = [];
-          for (let i = 0; i < r.length; i++) {
-            if (matchCriteria(r[i], criteria)) {
-              const n = Number(ar[i]);
-              if (Number.isFinite(n)) matched.push(n);
-            }
-          }
-          return matched.length ? matched.reduce((a, b) => a + b, 0) / matched.length : 0;
-        },
-        __COUNTIF: (range, criteria) => {
-          const r = Array.isArray(range) ? range.flat(Infinity) : [range];
-          return r.filter((v) => matchCriteria(v, criteria)).length;
-        },
-        __ROUND: (val, digits = 0) => roundSigned(val, digits, 'round'),
-        __ROUNDUP: (val, digits = 0) => roundSigned(val, digits, 'up'),
-        __ROUNDDOWN: (val, digits = 0) => roundSigned(val, digits, 'down'),
-        __INT: (val) => Math.floor(Number(val)),
-        __FLOOR: (val, sig) => {
-          const n = Number(val);
-          if (sig === undefined) return Math.floor(n);
-          const s = Number(sig) || 1;
-          return Math.floor(n / s) * s;
-        },
-        __CEIL: (val, sig) => {
-          const n = Number(val);
-          if (sig === undefined) return Math.ceil(n);
-          const s = Number(sig) || 1;
-          return Math.ceil(n / s) * s;
-        },
-        __MOD: (num, div) => {
-          const d = Number(div);
-          if (d === 0) throw new Error('0で割ることはできません');
-          const n = Number(num);
-          return n - d * Math.floor(n / d);
-        },
-        __POWER: (base, exp) => Math.pow(Number(base), Number(exp)),
-        __SQRT: (val) => {
-          const n = Number(val);
-          if (n < 0) throw new Error('負の数の平方根は計算できません');
-          return Math.sqrt(n);
-        },
-        __ABS: (val) => Math.abs(Number(val)),
-        __IF: (cond, tVal, fVal = '') => (cond ? tVal : fVal),
-        __IFS: (...pairs) => {
-          for (let i = 0; i < pairs.length; i += 2) {
-            if (pairs[i]) return pairs[i + 1];
-          }
-          throw new Error('IFSの条件がどれも満たされませんでした');
-        },
-        __AND: (...args) => args.flat(Infinity).every(Boolean),
-        __OR: (...args) => args.flat(Infinity).some(Boolean),
-        __NOT: (val) => !val,
-        __PMT: (rate, nper, pv, fv = 0, type = 0) => {
-          const r = Number(rate);
-          const n = Number(nper);
-          const p = Number(pv);
-          const f = Number(fv);
-          const t = Number(type);
-          if (r === 0) return -(p + f) / n;
-          const pvif = Math.pow(1 + r, n);
-          let pmt = (r / (pvif - 1)) * -(p * pvif + f);
-          if (t) pmt /= 1 + r;
-          return pmt;
-        },
-        __FV: (rate, nper, pmt, pv = 0, type = 0) => {
-          const r = Number(rate);
-          const n = Number(nper);
-          const m = Number(pmt);
-          const p = Number(pv);
-          const t = Number(type);
-          if (r === 0) return -(p + m * n);
-          const pvif = Math.pow(1 + r, n);
-          return -(p * pvif + m * (1 + r * t) * ((pvif - 1) / r));
-        },
-        __CONCAT: (...args) => args.flat(Infinity).map((v) => String(v ?? '')).join(''),
-        __TEXTJOIN: (sep, ignoreEmpty, ...args) => {
-          const items = args.flat(Infinity).map((v) => String(v ?? ''));
-          const filtered = ignoreEmpty ? items.filter((s) => s.length > 0) : items;
-          return filtered.join(String(sep ?? ''));
-        },
-        __LEN: (s) => String(s ?? '').length,
-        __LEFT: (s, n = 1) => String(s ?? '').slice(0, Math.max(0, Number(n) || 0)),
-        __RIGHT: (s, n = 1) => {
-          const len = Math.max(0, Number(n) || 0);
-          const str = String(s ?? '');
-          return len === 0 ? '' : str.slice(-len);
-        },
-        __MID: (s, start, len) => {
-          const str = String(s ?? '');
-          const idx = Math.max(0, (Number(start) || 1) - 1);
-          const count = Math.max(0, Number(len) || 0);
-          return str.slice(idx, idx + count);
-        },
-        __TEXT: (val, fmt) => {
-          const n = Number(val);
-          const f = String(fmt ?? '');
-          if (!Number.isFinite(n)) return String(val ?? '');
-          if (f.includes('#,##0')) {
-            const decMatch = f.match(/\.([0#]+)/);
-            const dec = decMatch ? decMatch[1].length : 0;
-            return n.toLocaleString('ja-JP', {
-              minimumFractionDigits: dec,
-              maximumFractionDigits: dec
-            });
-          }
-          if (f.endsWith('%')) {
-            const decMatch = f.match(/\.([0#]+)/);
-            const dec = decMatch ? decMatch[1].length : 0;
-            return `${(n * 100).toFixed(dec)}%`;
-          }
-          return String(n);
-        }
-      };
+    function evaluateExpression(rawExpr, currentAns = ansValue) {
+      const expr = normalizeExpr(rawExpr, currentAns);
+      if (!expr) return 0;
 
-      const argNames = Object.keys(helpers);
-      const argValues = Object.values(helpers);
-      const fn = new Function(...argNames, `"use strict"; return (${expr});`);
-      const res = fn(...argValues);
-
-      if (typeof res === 'number' && !Number.isFinite(res)) {
-        throw new Error('計算結果が無限大または不正です');
+      if (HF && HF.HyperFormula) {
+        return evaluateWithHyperFormula(expr);
       }
-      return res;
+      return evaluateFallback(expr);
     }
 
     function pushHistory(label, value) {
@@ -872,7 +671,6 @@
         .replace(/"/g, '&quot;');
     }
 
-    // キーパッド操作
     document.getElementById('keypad').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
@@ -899,7 +697,6 @@
       }
     });
 
-    // Enterキーで計算
     formulaInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -907,7 +704,6 @@
       }
     });
 
-    // マクロ追加
     document.getElementById('add-macro-btn').addEventListener('click', () => {
       const name = document.getElementById('macro-name').value.trim();
       const steps = document.getElementById('macro-steps').value
